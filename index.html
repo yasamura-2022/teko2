@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>いろいろな「てこ」のしくみ - 実験モード</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+        }
+        canvas {
+            background-color: #f3f4f6; /* bg-gray-100 */
+            border-radius: 0.5rem;
+        }
+        .tool-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .tool-btn.active {
+            background-color: #4f46e5; /* indigo-600 */
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+        .point-label {
+            font-size: 14px;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+        }
+        
+        /* --- Custom Range Slider Styles (Fixed) --- */
+        input[type=range] {
+            -webkit-appearance: none; /* Hides default slider */
+            width: 100%; /* Specific width is required for Firefox. */
+            background: transparent; /* Otherwise white in Chrome */
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #4f46e5; /* indigo-600 */
+            cursor: pointer;
+            margin-top: -9px; /* Adjust to center on track */
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            border: 2px solid white;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #c7d2fe; /* indigo-200 */
+            border-radius: 4px;
+        }
+        
+        input[type=range]:focus {
+            outline: none;
+        }
+
+        /* Firefox styles */
+        input[type=range]::-moz-range-thumb {
+            height: 24px;
+            width: 24px;
+            border: 2px solid white;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+        
+        input[type=range]::-moz-range-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #c7d2fe;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-gray-200 flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-3xl mx-auto bg-white rounded-2xl shadow-lg p-4 sm:p-6">
+        <header class="text-center mb-4">
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-800">いろいろな「てこ」のしくみ</h1>
+            <p class="text-gray-600 mt-1">道具を選んで、力点の位置を変えてみよう。</p>
+        </header>
+
+        <!-- Tool Selection Buttons -->
+        <div class="flex justify-center gap-2 sm:gap-4 mb-4 flex-wrap">
+            <button class="tool-btn active font-bold py-2 px-4 rounded-lg bg-gray-200 hover:bg-indigo-500 hover:text-white" data-tool="bottle_opener">栓抜き</button>
+            <button class="tool-btn font-bold py-2 px-4 rounded-lg bg-gray-200 hover:bg-indigo-500 hover:text-white" data-tool="scissors">鋏</button>
+            <button class="tool-btn font-bold py-2 px-4 rounded-lg bg-gray-200 hover:bg-indigo-500 hover:text-white" data-tool="nail_puller">釘抜き</button>
+            <button class="tool-btn font-bold py-2 px-4 rounded-lg bg-gray-200 hover:bg-indigo-500 hover:text-white" data-tool="nail_clippers">爪切り</button>
+            <button class="tool-btn font-bold py-2 px-4 rounded-lg bg-gray-200 hover:bg-indigo-500 hover:text-white" data-tool="tweezers">ピンセット</button>
+            <button class="tool-btn font-bold py-2 px-4 rounded-lg bg-gray-200 hover:bg-indigo-500 hover:text-white" data-tool="binder_clip">ダブルクリップ</button>
+        </div>
+
+        <!-- Simulation Controls -->
+        <div class="bg-indigo-50 border border-indigo-100 p-4 rounded-xl mb-4">
+            <div class="flex flex-col sm:flex-row items-center gap-4">
+                <div class="w-full sm:w-1/2">
+                    <label for="effortSlider" class="block text-sm font-bold text-indigo-900 mb-2">
+                        力点の位置 (手で持つ場所)
+                    </label>
+                    <input type="range" id="effortSlider" min="0.3" max="1.0" step="0.01" value="0.9" 
+                        class="cursor-pointer">
+                    <div class="flex justify-between text-xs text-indigo-700 mt-1">
+                        <span>支点に近い<br>(力がいる)</span>
+                        <span>支点から遠い<br>(楽になる)</span>
+                    </div>
+                </div>
+                <div class="w-full sm:w-1/2 bg-white p-3 rounded-lg shadow-sm border border-indigo-100">
+                    <p class="text-sm text-gray-500 mb-1">必要な力の大きさ</p>
+                    <div class="flex items-center gap-2">
+                        <div class="flex-grow bg-gray-200 h-4 rounded-full overflow-hidden">
+                            <div id="forceMeter" class="bg-gradient-to-r from-blue-400 to-red-500 h-full w-1/2 transition-all duration-200"></div>
+                        </div>
+                        <span id="forceText" class="text-lg font-bold text-gray-700 w-16 text-right">普通</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Canvas for simulation -->
+        <div class="w-full aspect-video bg-gray-100 rounded-lg overflow-hidden mb-4 border relative">
+            <canvas id="toolCanvas"></canvas>
+        </div>
+
+        <!-- Description Area -->
+        <div id="description" class="bg-gray-50 p-4 rounded-lg border">
+            <h2 id="tool-name" class="text-xl font-bold text-gray-800 mb-2"></h2>
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div>
+                    <p class="point-label" style="background-color: #ef4444;">支点 (Fulcrum)</p>
+                    <p id="fulcrum-desc" class="text-sm text-gray-600 mt-1"></p>
+                </div>
+                <div>
+                    <p class="point-label" style="background-color: #3b82f6;">力点 (Effort)</p>
+                    <p id="effort-desc" class="text-sm text-gray-600 mt-1">スライダーで位置を変えられます</p>
+                </div>
+                <div>
+                    <p class="point-label" style="background-color: #22c55e;">作用点 (Action)</p>
+                    <p id="action-desc" class="text-sm text-gray-600 mt-1"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('toolCanvas');
+        const ctx = canvas.getContext('2d');
+        const toolNameEl = document.getElementById('tool-name');
+        const fulcrumDescEl = document.getElementById('fulcrum-desc');
+        const effortDescEl = document.getElementById('effort-desc');
+        const actionDescEl = document.getElementById('action-desc');
+        const toolButtons = document.querySelectorAll('.tool-btn');
+        const effortSlider = document.getElementById('effortSlider');
+        const forceMeter = document.getElementById('forceMeter');
+        const forceText = document.getElementById('forceText');
+
+        let currentTool = 'bottle_opener';
+        let frame = 0; // For animation timing
+        let effortRatio = 0.9; // 0.3 to 1.0 (controlled by slider)
+
+        const toolData = {
+            bottle_opener: {
+                name: '栓抜き',
+                fulcrum: 'キャップの上に乗る先端',
+                effort: '手で持ち上げる部分',
+                action: 'キャップの縁をこじ開ける部分'
+            },
+            scissors: {
+                name: '鋏（はさみ）',
+                fulcrum: '２枚の刃を繋ぐネジ',
+                effort: '指を入れる持ち手',
+                action: '紙などを切る刃先'
+            },
+            nail_puller: {
+                name: '釘抜き',
+                fulcrum: '木材に接するヘッドの曲面',
+                effort: '手で力を加える柄の端',
+                action: '釘の頭を挟む先端'
+            },
+            nail_clippers: {
+                name: '爪切り',
+                fulcrum: 'ハンドルの根元のピン',
+                effort: '指で押すハンドルの先',
+                action: '刃を押し下げる部分'
+            },
+            tweezers: {
+                name: 'ピンセット',
+                fulcrum: '結合している端',
+                effort: '指でつまむ部分',
+                action: '物をつかむ先端'
+            },
+            binder_clip: {
+                name: 'ダブルクリップ',
+                fulcrum: '持ち手が本体の角に当たる部分',
+                effort: '指でつまむ持ち手の端',
+                action: '持ち手の先端が本体を広げる部分'
+            }
+        };
+
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            canvas.style.width = `${rect.width}px`;
+            canvas.style.height = `${rect.height}px`;
+            ctx.scale(dpr, dpr);
+        }
+
+        function drawPoint(x, y, color, label, position = 'top') {
+            ctx.beginPath();
+            ctx.arc(x, y, 8, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = 'black';
+            ctx.font = 'bold 14px Noto Sans JP';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let yOffset = position === 'top' ? -20 : 20;
+            if (position === 'bottom') yOffset = 20;
+            if (position === 'left') { x -= 30; yOffset = 0; }
+            if (position === 'right') { x += 30; yOffset = 0; }
+            ctx.fillText(label, x, y + yOffset);
+        }
+        
+        // Modified drawArrow to accept width/scale to represent force magnitude
+        function drawArrow(fromx, fromy, tox, toy, color, forceScale = 1) {
+            const headlen = 10 * forceScale;
+            const angle = Math.atan2(toy - fromy, tox - fromx);
+            
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3 * forceScale; // Thicker line for more force
+            ctx.beginPath();
+            ctx.moveTo(fromx, fromy);
+            ctx.lineTo(tox, toy);
+            ctx.lineTo(tox - headlen * Math.cos(angle - Math.PI / 6), toy - headlen * Math.sin(angle - Math.PI / 6));
+            ctx.moveTo(tox, toy);
+            ctx.lineTo(tox - headlen * Math.cos(angle + Math.PI / 6), toy - headlen * Math.sin(angle + Math.PI / 6));
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function updateDescription() {
+            const data = toolData[currentTool];
+            toolNameEl.textContent = data.name;
+            fulcrumDescEl.textContent = data.fulcrum;
+            // effortDescEl.textContent = data.effort; // Static text removed
+            actionDescEl.textContent = data.action;
+        }
+
+        function updateForceMeter() {
+            // Physics logic: Force is inversely proportional to distance from fulcrum (effortRatio)
+            // Let's say ratio 1.0 = Force 1 (Standard). Ratio 0.3 = Force 3.3 (Hard).
+            const force = 1 / effortRatio;
+            
+            // Normalize for meter (0 to 100%)
+            // Range roughly 1.0 to 3.3.
+            let percentage = (force - 0.8) / 2.5 * 100; 
+            percentage = Math.max(0, Math.min(100, percentage));
+
+            forceMeter.style.width = `${percentage}%`;
+            
+            if (force < 1.3) {
+                forceText.textContent = "小さい";
+                forceText.style.color = "#22c55e"; // Green
+                forceMeter.className = "bg-green-500 h-full transition-all duration-200";
+            } else if (force < 2.0) {
+                forceText.textContent = "普通";
+                forceText.style.color = "#eab308"; // Yellow
+                forceMeter.className = "bg-yellow-500 h-full transition-all duration-200";
+            } else {
+                forceText.textContent = "大きい";
+                forceText.style.color = "#ef4444"; // Red
+                forceMeter.className = "bg-red-500 h-full transition-all duration-200";
+            }
+        }
+
+        // --- Drawing functions for each tool ---
+
+        function drawBottleOpener(width, height) {
+            const animationProgress = (Math.sin(frame * 0.02) + 1) / 2;
+            const angle = -0.1 - animationProgress * 0.3;
+
+            ctx.fillStyle = '#4a2c2a';
+            ctx.fillRect(width * 0.45, height * 0.5, width * 0.1, height * 0.4);
+            ctx.fillStyle = '#a16207';
+            ctx.fillRect(width * 0.42, height * 0.45, width * 0.16, height * 0.05);
+            
+            const pivotX = width * 0.5;
+            const pivotY = height * 0.45;
+            
+            ctx.save();
+            ctx.translate(pivotX, pivotY);
+            ctx.rotate(angle);
+
+            ctx.fillStyle = '#d1d5db';
+            ctx.beginPath();
+            ctx.roundRect(-5, -10, -width * 0.3, 20, 10);
+            ctx.fill();
+            
+            const action = { x: -25, y: 10 };
+            
+            // Effort Position changes based on slider
+            const maxEffortDist = -width * 0.28; // Max distance (end of handle)
+            const effortDist = maxEffortDist * effortRatio; 
+            const effort = { x: effortDist, y: 0 };
+            
+            drawPoint(action.x, action.y, '#22c55e', '作用点');
+            drawPoint(effort.x, effort.y, '#3b82f6', '力点');
+            
+            // Calculate force visualization scale
+            const forceScale = 1 + (1 - effortRatio) * 2; // 1.0 to 3.0
+            drawArrow(effort.x, effort.y + 10 * forceScale, effort.x, effort.y - 20 * forceScale, '#3b82f6', forceScale); 
+            
+            ctx.restore();
+            
+            drawPoint(pivotX, pivotY, '#ef4444', '支点');
+        }
+
+        function drawScissors(width, height) {
+            const animationProgress = (Math.sin(frame * 0.03) + 1) / 2;
+            const angle = 0.1 + animationProgress * 0.25;
+            const pivotX = width * 0.5;
+            const pivotY = height * 0.5;
+
+            // --- Draw Paper ---
+            const paperY = height * 0.25;
+            const cutPointX = pivotX + 100;
+            const cutGap = animationProgress * 10;
+            ctx.fillStyle = '#60a5fa';
+            ctx.fillRect(0, paperY - 10, cutPointX - cutGap/2, 20);
+            ctx.fillRect(cutPointX + cutGap/2, paperY - 10, width - (cutPointX + cutGap/2), 20);
+
+            // --- Draw Blades ---
+            const drawBlade = (rotation, handleColor) => {
+                ctx.save();
+                ctx.translate(pivotX, pivotY);
+                ctx.rotate(rotation);
+                
+                ctx.fillStyle = '#9ca3af';
+                ctx.beginPath();
+                ctx.moveTo(-width * 0.2 + 30, 5);
+                ctx.lineTo(0, 5);
+                ctx.lineTo(width * 0.3, 3);
+                ctx.lineTo(width * 0.3, -3);
+                ctx.lineTo(0, -5);
+                ctx.lineTo(-width * 0.2 + 30, -5);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = handleColor;
+                ctx.lineWidth = 8;
+                ctx.beginPath();
+                ctx.arc(-width * 0.2, 0, 30, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                ctx.restore();
+            };
+            drawBlade(angle, '#f87171');
+            drawBlade(-angle, '#818cf8');
+            
+            // --- Draw Points ---
+            drawPoint(pivotX, pivotY, '#ef4444', '支点');
+
+            // Effort points (Variable)
+            // Handle extends to approx -width * 0.25
+            const maxDist = -width * 0.22;
+            const minDist = -width * 0.08;
+            const currentDist = minDist + (maxDist - minDist) * effortRatio;
+
+            const effortTopX = pivotX + currentDist * Math.cos(angle);
+            const effortTopY = pivotY + currentDist * Math.sin(angle);
+            const effortBottomX = pivotX + currentDist * Math.cos(-angle);
+            const effortBottomY = pivotY + currentDist * Math.sin(-angle);
+            
+            const forceScale = 1 + (1 - effortRatio) * 1.5;
+
+            drawPoint(effortTopX, effortTopY, '#3b82f6', '力点');
+            drawPoint(effortBottomX, effortBottomY, '#3b82f6', '力点', 'bottom');
+            drawArrow(effortTopX, effortTopY - 15 * forceScale, effortTopX, effortTopY + 15 * forceScale, '#3b82f6', forceScale);
+            drawArrow(effortBottomX, effortBottomY + 15 * forceScale, effortBottomX, effortBottomY - 15 * forceScale, '#3b82f6', forceScale);
+
+            // Action point
+            const actionDist = width * 0.2;
+            const actionTopX = pivotX + actionDist * Math.cos(angle);
+            const actionTopY = pivotY + actionDist * Math.sin(angle);
+            drawPoint(actionTopX, actionTopY, '#22c55e', '作用点');
+        }
+
+        function drawNailPuller(width, height) {
+            const animationProgress = (Math.sin(frame * 0.025) + 1) / 2;
+            const angle = -0.8 + animationProgress * 0.5;
+
+            ctx.fillStyle = '#a16207';
+            ctx.fillRect(0, height * 0.8, width, height * 0.2);
+            
+            const nailHeadY = height * 0.75;
+            ctx.fillStyle = '#78716c';
+            ctx.fillRect(width*0.3 - 2, nailHeadY, 4, height*0.1);
+            ctx.fillRect(width*0.3 - 8, nailHeadY - 4, 16, 4);
+
+            const pivotX = width * 0.4;
+            const pivotY = height * 0.8;
+            ctx.save();
+            ctx.translate(pivotX, pivotY);
+            ctx.rotate(angle);
+            
+            ctx.strokeStyle = '#44403c';
+            ctx.lineWidth = 15;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0,0);
+            ctx.lineTo(width * 0.4, 0); // Handle
+            ctx.moveTo(0,0);
+            ctx.quadraticCurveTo(-width*0.1, -height*0.05, -width*0.1, -height*0.2); // Head
+            ctx.stroke();
+
+            const action = { x: -width * 0.1, y: -height * 0.15 };
+            
+            // Effort (Variable along handle)
+            const maxEffortX = width * 0.38;
+            const effortX = maxEffortX * effortRatio;
+            const effort = { x: effortX, y: 0 };
+            
+            const forceScale = 1 + (1 - effortRatio) * 2;
+
+            drawPoint(action.x, action.y, '#22c55e', '作用点');
+            drawPoint(effort.x, effort.y, '#3b82f6', '力点');
+            drawArrow(effort.x, effort.y + 15 * forceScale, effort.x, effort.y, '#3b82f6', forceScale);
+            
+            ctx.restore();
+            drawPoint(pivotX, pivotY, '#ef4444', '支点');
+        }
+
+        function drawNailClippers(width, height) {
+            const animationProgress = (Math.sin(frame * 0.03) + 1) / 2; // 0 to 1
+            const handleAngle = -0.1 - animationProgress * 0.2;
+            const jawGap = 5 - animationProgress * 4;
+
+            const bodyPivotX = width * 0.25;
+            const bodyPivotY = height * 0.6;
+
+            ctx.fillStyle = '#a1a1aa';
+            ctx.beginPath();
+            ctx.roundRect(bodyPivotX, bodyPivotY - 10, width * 0.5, 20, 5);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(bodyPivotX + width * 0.5, bodyPivotY - 10);
+            ctx.lineTo(bodyPivotX + width * 0.5 + 20, bodyPivotY - 10);
+            ctx.lineTo(bodyPivotX + width * 0.5, bodyPivotY - 10 - jawGap);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(bodyPivotX + width * 0.5, bodyPivotY + 10);
+            ctx.lineTo(bodyPivotX + width * 0.5 + 20, bodyPivotY + 10);
+            ctx.lineTo(bodyPivotX + width * 0.5, bodyPivotY + 10 + jawGap);
+            ctx.fill();
+
+            const handlePivotX = bodyPivotX + 50;
+            const handlePivotY = bodyPivotY - 25;
+            ctx.save();
+            ctx.translate(handlePivotX, handlePivotY);
+            ctx.rotate(handleAngle);
+            ctx.fillStyle = '#71717a';
+            ctx.beginPath();
+            ctx.roundRect(0, -5, width * 0.4, 10, 5);
+            ctx.fill();
+            
+            // Effort (Variable)
+            const maxEffortX = width * 0.38;
+            const effortX = maxEffortX * effortRatio;
+            const effort = {x: effortX, y: 0};
+            
+            const forceScale = 1 + (1 - effortRatio) * 2;
+
+            drawPoint(effort.x, effort.y, '#3b82f6', '力点');
+            drawArrow(effort.x, effort.y - 15 * forceScale, effort.x, effort.y + 15 * forceScale, '#3b82f6', forceScale);
+            
+            ctx.restore();
+
+            drawPoint(handlePivotX, handlePivotY, '#ef4444', '支点');
+            const actionX = handlePivotX + Math.cos(handleAngle) * -15;
+            const actionY = handlePivotY + Math.sin(handleAngle) * -15;
+            drawPoint(actionX, actionY, '#22c55e', '作用点', 'bottom');
+        }
+
+        function drawTweezers(width, height) {
+            const animationProgress = (Math.sin(frame * 0.04) + 1) / 2;
+            const angle = 0.05 + animationProgress * 0.05;
+            const pivotX = width * 0.2;
+            const pivotY = height * 0.5;
+
+            ctx.fillStyle = '#f9a8d4';
+            ctx.beginPath();
+            ctx.arc(width * 0.8, height * 0.5, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            const drawArm = (rotation) => {
+                ctx.save();
+                ctx.translate(pivotX, pivotY);
+                ctx.rotate(rotation);
+                ctx.fillStyle = '#bdc3c7';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(width * 0.3, 0, width * 0.6, 10);
+                ctx.lineTo(width * 0.6, -10);
+                ctx.quadraticCurveTo(width * 0.3, -10, 0, -10);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            };
+            drawArm(angle);
+            drawArm(-angle);
+
+            drawPoint(pivotX, pivotY, '#ef4444', '支点');
+
+            // Effort (Variable)
+            // Tweezers effort is usually in the middle. Let's allow range from near fulcrum to near action.
+            const maxEffortDist = width * 0.5;
+            const effortDist = maxEffortDist * effortRatio; 
+            
+            const effortX = pivotX + effortDist;
+            const effortY = pivotY - Math.sin(angle) * (effortDist/maxEffortDist * 10); // Approx height
+            
+            const forceScale = 1 + (1 - effortRatio) * 2;
+
+            drawPoint(effortX, effortY, '#3b82f6', '力点');
+            drawPoint(effortX, 2 * pivotY - effortY, '#3b82f6', '力点');
+            
+            // Tweezers: Squeeze inwards
+            drawArrow(effortX, effortY - 20 * forceScale, effortX, effortY, '#3b82f6', forceScale);
+            drawArrow(effortX, 2 * pivotY - effortY + 20 * forceScale, effortX, 2 * pivotY - effortY, '#3b82f6', forceScale);
+
+            const actionX = pivotX + width * 0.6;
+            const actionY = pivotY + 10;
+            drawPoint(actionX, actionY, '#22c55e', '作用点');
+            drawPoint(actionX, 2 * pivotY - actionY, '#22c55e', '作用点', 'bottom');
+        }
+
+        function drawBinderClip(width, height) {
+            const animationProgress = (Math.sin(frame * 0.03) + 1) / 2; // 0 to 1
+            const centerX = width * 0.5; 
+            const centerY = height * 0.5;
+            const scale = 1.5; 
+
+            const bodyLength = 60 * scale; 
+            const backHeight = 50 * scale; 
+            const minFrontHeight = 2 * scale; 
+            const maxFrontHeight = backHeight; 
+            const currentFrontHeight = minFrontHeight + (animationProgress * (maxFrontHeight - minFrontHeight));
+            const backX = centerX - bodyLength / 2;
+            const frontX = centerX + bodyLength / 2;
+            const backTopY = centerY - backHeight / 2;
+            const backBottomY = centerY + backHeight / 2;
+            const frontTopY = centerY - currentFrontHeight / 2;
+            const frontBottomY = centerY + currentFrontHeight / 2;
+
+            ctx.fillStyle = '#fff';
+            ctx.strokeStyle = '#e5e7eb';
+            if (currentFrontHeight > 10) {
+                const paperHeight = Math.min(currentFrontHeight - 10, 30); 
+                const paperY = centerY - paperHeight/2;
+                ctx.fillRect(frontX - 40, paperY, 80, paperHeight);
+                ctx.strokeRect(frontX - 40, paperY, 80, paperHeight);
+                ctx.beginPath();
+                for(let i=1; i<paperHeight/5; i++) {
+                    ctx.moveTo(frontX - 40, paperY + i*5);
+                    ctx.lineTo(frontX + 40, paperY + i*5);
+                }
+                ctx.strokeStyle = '#e5e7eb';
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = '#1f2937';
+            ctx.beginPath();
+            ctx.moveTo(backX, backTopY);
+            ctx.lineTo(frontX, frontTopY); 
+            ctx.lineTo(frontX - 5, frontTopY + 5); 
+            ctx.lineTo(frontX - 5, frontBottomY - 5);
+            ctx.lineTo(frontX, frontBottomY); 
+            ctx.lineTo(backX, backBottomY);
+            ctx.quadraticCurveTo(backX - 15 * scale, centerY, backX, backTopY); 
+            ctx.fill();
+            
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(frontX, frontTopY + 3, 4 * scale, 0, Math.PI*2);
+            ctx.arc(frontX, frontBottomY - 3, 4 * scale, 0, Math.PI*2);
+            ctx.fill();
+
+            const handleLength = 130 * scale;
+            
+            const handlePivotX = frontX;
+            const handlePivotY = frontTopY + 3;
+            
+            const faceAngleTop = Math.atan2(backTopY - frontTopY, backX - frontX);
+            const currentAngleTop = faceAngleTop;
+
+            ctx.save();
+            ctx.translate(handlePivotX, handlePivotY);
+            ctx.rotate(currentAngleTop); 
+            
+            ctx.strokeStyle = '#d1d5db'; 
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(handleLength, 0);
+            ctx.arc(handleLength, 0, 8, 0, Math.PI*2);
+            ctx.stroke();
+            
+            // Force Arrow (Top)
+            // 修正: ダブルクリップは根元を持ちすぎると本体と重なるため、範囲を制限する
+            // effortRatio (0.3~1.0) を (0.55~1.0) 程度にマッピング
+            const minSafeRatio = 0.55;
+            const normalizedRatio = (effortRatio - 0.3) / 0.7; // 0.0 ~ 1.0
+            const clipEffortRatio = minSafeRatio + normalizedRatio * (1.0 - minSafeRatio);
+            
+            const tipX = handleLength * clipEffortRatio;
+            
+            const forceScale = 1 + (1 - effortRatio) * 2;
+
+            drawPoint(tipX, 0, '#3b82f6', '力点');
+            drawArrow(tipX, -30 * forceScale, tipX, -10 * forceScale, '#3b82f6', forceScale);
+            
+            ctx.restore();
+
+            const handlePivotX_Bot = frontX;
+            const handlePivotY_Bot = frontBottomY - 3;
+            const faceAngleBot = Math.atan2(backBottomY - frontBottomY, backX - frontX);
+            const currentAngleBot = faceAngleBot;
+
+            ctx.save();
+            ctx.translate(handlePivotX_Bot, handlePivotY_Bot);
+            ctx.rotate(currentAngleBot);
+            
+            ctx.strokeStyle = '#d1d5db';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(handleLength, 0);
+            ctx.arc(handleLength, 0, 8, 0, Math.PI*2);
+            ctx.stroke();
+            
+            // 下ハンドルも同様に補正した位置を使用
+            drawPoint(handleLength * clipEffortRatio, 0, '#3b82f6', '力点', 'bottom');
+            drawArrow(handleLength * clipEffortRatio, 30 * forceScale, handleLength * clipEffortRatio, 10 * forceScale, '#3b82f6', forceScale);
+            
+            ctx.restore();
+
+            drawPoint(frontX + 10, frontTopY, '#ef4444', '支点', 'right');
+            drawPoint(frontX - 10, frontTopY + 15, '#22c55e', '作用点', 'bottom');
+        }
+
+
+        function animate() {
+            const width = canvas.width / (window.devicePixelRatio || 1);
+            const height = canvas.height / (window.devicePixelRatio || 1);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            switch (currentTool) {
+                case 'bottle_opener': drawBottleOpener(width, height); break;
+                case 'scissors': drawScissors(width, height); break;
+                case 'nail_puller': drawNailPuller(width, height); break;
+                case 'nail_clippers': drawNailClippers(width, height); break;
+                case 'tweezers': drawTweezers(width, height); break;
+                case 'binder_clip': drawBinderClip(width, height); break;
+            }
+
+            frame++;
+            requestAnimationFrame(animate);
+        }
+
+        function setupEventListeners() {
+            toolButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    toolButtons.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentTool = btn.dataset.tool;
+                    frame = 0; 
+                    updateDescription();
+                });
+            });
+
+            effortSlider.addEventListener('input', (e) => {
+                effortRatio = parseFloat(e.target.value);
+                updateForceMeter();
+            });
+
+            window.addEventListener('resize', resizeCanvas);
+        }
+
+        // --- Initialization ---
+        function init() {
+            resizeCanvas();
+            setupEventListeners();
+            updateDescription();
+            updateForceMeter();
+            animate();
+        }
+
+        init();
+    </script>
+</body>
+</html>
